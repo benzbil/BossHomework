@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Planner V5 - Final Fix UI</title>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+    <style>
+        body { font-family: 'Sarabun', sans-serif; background-color: #f1f5f9; overflow-x: hidden; scroll-behavior: smooth; }
+        
+        /* Sidebar & Layout */
+        .sidebar { width: 260px; background: white; height: 100vh; position: fixed; top: 0; left: 0; border-right: 1px solid #e2e8f0; z-index: 50; transition: transform 0.3s; }
+        .sidebar.active { transform: translateX(0); }
+        .nav-item { display: flex; align-items: center; gap: 12px; padding: 14px 20px; color: #64748b; cursor: pointer; transition: 0.2s; border-radius: 8px; margin: 4px 12px; }
+        .nav-item:hover, .nav-item.active { background: #eff6ff; color: #2563eb; }
+        .content { margin-left: 260px; padding: 32px; transition: margin-left 0.3s; }
+
+        /* Components */
+        .stat-card { background: white; border-radius: 16px; padding: 24px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05); transition: 0.2s; cursor: pointer; border: 2px solid transparent; }
+        .stat-card:hover { transform: translateY(-4px); box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1); border-color: #bfdbfe; }
+
+        .kanban-board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; padding-bottom: 20px; }
+        .kanban-col { background: #f8fafc; border-radius: 12px; padding: 16px; min-height: 500px; border: 1px solid #e2e8f0; }
+        
+        /* Kanban Item & Interaction */
+        .kanban-item { background: white; padding: 10px 14px; border-radius: 10px; margin-bottom: 8px; box-shadow: 0 1px 2px rgba(0,0,0,0.05); border: 1px solid #f1f5f9; cursor: pointer; transition: 0.2s; }
+        .kanban-item:hover { transform: translateY(-1px); box-shadow: 0 4px 6px rgba(0,0,0,0.05); border-color: #e2e8f0; }
+        
+        /* Logic for Short/Full Details */
+        .kanban-expanded-content { display: none; margin-top: 12px; padding-top: 12px; border-top: 1px dashed #e2e8f0; }
+        .kanban-short-desc { display: block; margin-top: 4px; color: #94a3b8; font-size: 0.75rem; }
+        /* When expanded, hide short desc and show content */
+        .kanban-item.expanded .kanban-short-desc { display: none; }
+        .kanban-item.expanded .kanban-expanded-content { display: block; }
+        
+        .kanban-mobile-tabs { display: none; margin-bottom: 16px; background: white; padding: 4px; border-radius: 8px; border: 1px solid #e2e8f0; }
+        .kanban-tab { flex: 1; text-align: center; padding: 8px; border-radius: 6px; font-size: 0.9rem; cursor: pointer; transition: 0.2s; }
+        .kanban-tab.active { background: #eff6ff; color: #2563eb; font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,0.05); }
+
+        .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 1px; background: #cbd5e1; border-radius: 12px; overflow: hidden; border: 1px solid #cbd5e1; }
+        .calendar-day { background: white; aspect-ratio: 1 / 1; min-height: 0; padding: 8px; font-size: 0.9rem; position: relative; cursor: pointer; transition: 0.2s; display: flex; flex-direction: column; justify-content: flex-start; }
+        .calendar-day:hover { background: #f8fafc; }
+        .calendar-header { background: #f1f5f9; padding: 12px; text-align: center; font-weight: 600; color: #475569; }
+        .task-dot { height: 6px; width: 6px; border-radius: 50%; margin: 2px; display: inline-block; }
+        
+        .day-today { background-color: #eff6ff !important; font-weight: bold; color: #2563eb; }
+        .day-selected { border: 2px solid #2563eb; inset: 1px; z-index: 10; }
+        .day-weekend { background-color: #fcfcfc; color: #64748b; }
+        .day-holiday { background-color: #fff1f2 !important; color: #e11d48; }
+        .holiday-label { font-size: 0.7rem; color: #e11d48; display: block; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;}
+        
+        .exam-alert { border: 2px solid #ef4444; animation: pulse 2s infinite; }
+        @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4); } 70% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); } 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); } }
+
+        /* Custom Multi-Select - Fixed Layout Issue */
+        .dropdown-check-list { display: inline-block; position: relative; width: 100%; }
+        .dropdown-check-list .anchor { position: relative; cursor: pointer; display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; border: 1px solid #e2e8f0; border-radius: 6px; background: white; font-size: 0.8rem; color: #475569; }
+        .dropdown-check-list .anchor:hover { background: #f8fafc; }
+        
+        /* UPDATED CSS for Dropdown: Fix 1 - Width Independent */
+        .dropdown-check-list .items { 
+            display: none; 
+            position: absolute; 
+            top: 100%; 
+            left: 0; 
+            min-width: 250px; 
+            width: max-content; /* Allow width to expand based on content */
+            white-space: nowrap; /* Prevent text wrapping */
+            background: white; 
+            border: 1px solid #e2e8f0; 
+            border-radius: 6px; 
+            box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); 
+            z-index: 100; 
+            padding: 8px; 
+            margin-top: 4px; 
+            max-height: 300px; 
+            overflow-y: auto; 
+        }
+        .dropdown-check-list.visible .items { display: block; }
+        .dropdown-check-list .items label { display: flex; align-items: center; gap: 8px; padding: 6px; cursor: pointer; font-size: 0.85rem; border-radius: 4px; }
+        .dropdown-check-list .items label:hover { background: #f1f5f9; }
+
+        .mic-active { color: #dc2626 !important; animation: pulse-red 1.5s infinite; }
+        @keyframes pulse-red { 0% { transform: scale(1); } 50% { transform: scale(1.1); } 100% { transform: scale(1); } }
+
+        #loading { position: fixed; inset: 0; background: rgba(255,255,255,0.9); z-index: 100; display: flex; justify-content: center; align-items: center; flex-direction: column; gap: 16px; }
+        .spinner { width: 40px; height: 40px; border: 4px solid #e2e8f0; border-top-color: #2563eb; border-radius: 50%; animation: spin 1s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        @media (max-width: 1024px) { 
+            .kanban-board { grid-template-columns: 1fr; display: block; }
+            .kanban-col { display: none; }
+            .kanban-col.active-col { display: block; }
+            .kanban-mobile-tabs { display: flex; }
+            .content { padding: 16px; margin-bottom: 60px; }
+            .calendar-day { padding: 2px; font-size: 0.65rem; }
+        }
+        @media (max-width: 768px) {
+            .sidebar { transform: translateX(-100%); }
+            .sidebar.active { transform: translateX(0); }
+            .content { margin-left: 0; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="loading"><div class="spinner"></div><p class="text-slate-500 font-medium">กำลังโหลดข้อมูล...</p></div>
+
+    <div class="sidebar" id="sidebar">
+        <div class="p-6 border-b border-slate-100 flex justify-between items-center">
+            <h1 class="text-xl font-bold text-slate-800 flex items-center gap-2"><i data-lucide="layout" class="text-blue-600"></i> Smart Planner</h1>
+            <button onclick="toggleSidebar()" class="lg:hidden text-slate-400"><i data-lucide="x"></i></button>
+        </div>
+        <nav class="mt-4">
+            <div class="nav-item active" onclick="switchPage('dashboard')"><i data-lucide="home"></i> ภาพรวม</div>
+            <div class="nav-item" onclick="switchPage('tasks')"><i data-lucide="list"></i> ตารางรายการ</div>
+            <div class="nav-item" onclick="switchPage('kanban')"><i data-lucide="trello"></i> กระดานงาน</div>
+            <div class="nav-item" onclick="switchPage('calendar')"><i data-lucide="calendar"></i> ปฏิทิน</div>
+            <div class="nav-item" onclick="switchPage('settings')"><i data-lucide="settings"></i> ตั้งค่าวิชา</div>
+            <div class="nav-item" onclick="switchPage('holidays')"><i data-lucide="calendar-days"></i> วันหยุด</div>
+        </nav>
+    </div>
+
+    <div class="content" id="mainContent">
+        <button onclick="toggleSidebar()" class="lg:hidden mb-4 p-2 bg-white rounded-lg shadow-sm"><i data-lucide="menu"></i></button>
+
+        <!-- DASHBOARD -->
+        <section id="dashboard" class="page-section">
+            <header class="flex justify-between items-center mb-8">
+                <div><h2 class="text-2xl font-bold text-slate-800">สวัสดี 👋</h2><p class="text-slate-500 mt-1">สรุปงานของคุณวันนี้</p></div>
+                <button onclick="openTaskModal()" class="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl shadow-lg flex items-center gap-2"><i data-lucide="plus-circle" size="18"></i> เพิ่มงานใหม่</button>
+            </header>
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+                <div class="stat-card" onclick="filterFromDashboard('all')">
+                    <div class="flex justify-between items-start mb-4"><div class="p-3 bg-blue-50 text-blue-600 rounded-xl"><i data-lucide="layers"></i></div><span class="text-2xl font-bold text-slate-700" id="totalTasks">0</span></div>
+                    <p class="text-sm text-slate-500">งานทั้งหมด</p>
+                </div>
+                <div class="stat-card" onclick="filterFromDashboard('pending')">
+                    <div class="flex justify-between items-start mb-4"><div class="p-3 bg-yellow-50 text-yellow-600 rounded-xl"><i data-lucide="clock"></i></div><span class="text-2xl font-bold text-slate-700" id="pendingTasks">0</span></div>
+                    <p class="text-sm text-slate-500">รอทำ / กำลังทำ</p>
+                </div>
+                <div class="stat-card" onclick="filterFromDashboard('urgent')">
+                    <div class="flex justify-between items-start mb-4"><div class="p-3 bg-red-50 text-red-600 rounded-xl"><i data-lucide="alert-circle"></i></div><span class="text-2xl font-bold text-slate-700" id="urgentTasks">0</span></div>
+                    <p class="text-sm text-slate-500">งานด่วน (3 วัน)</p>
+                </div>
+                <div class="stat-card" onclick="filterFromDashboard('completed')">
+                    <div class="flex justify-between items-start mb-4"><div class="p-3 bg-green-50 text-green-600 rounded-xl"><i data-lucide="check-circle"></i></div><span class="text-2xl font-bold text-slate-700" id="completedTasks">0</span></div>
+                    <p class="text-sm text-slate-500">ทำเสร็จแล้ว</p>
+                </div>
+            </div>
+            <div id="examAlertSection" class="hidden mb-8">
+                <h3 class="text-lg font-bold text-slate-700 mb-4 flex items-center gap-2"><i data-lucide="siren" class="text-red-500"></i> ใกล้วันสอบ!</h3>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4" id="examList"></div>
+            </div>
+        </section>
+
+        <!-- TASKS TABLE -->
+        <section id="tasks" class="page-section hidden">
+            <div class="flex justify-between items-center mb-6 flex-wrap gap-4">
+                <h2 class="text-2xl font-bold text-slate-800">
+                    ตารางรายการ 
+                    <span id="taskCountBadge" class="ml-2 text-lg text-slate-500 font-medium"></span>
+                </h2>
+                <button onclick="openTaskModal()" class="bg-blue-600 text-white px-4 py-2 rounded-lg flex items-center gap-2 hover:bg-blue-700 text-sm"><i data-lucide="plus"></i> <span class="hidden md:inline">เพิ่มงาน</span></button>
+            </div>
+            <div class="bg-white rounded-xl shadow-sm overflow-hidden overflow-x-auto">
+                <table class="w-full text-left border-collapse min-w-[900px]">
+                    <thead class="bg-slate-50 text-slate-600 text-sm">
+                        <tr>
+                            <th class="p-4 border-b sort-header w-32" onclick="handleSort('status')">สถานะ <i data-lucide="arrow-up-down" class="sort-icon" id="icon-status"></i></th>
+                            <th class="p-4 border-b sort-header w-40" onclick="handleSort('dueDate')">วันที่ส่ง <i data-lucide="arrow-up-down" class="sort-icon" id="icon-dueDate"></i></th>
+                            <th class="p-4 border-b sort-header" onclick="handleSort('subject')">วิชา <i data-lucide="arrow-up-down" class="sort-icon" id="icon-subject"></i></th>
+                            <th class="p-4 border-b sort-header w-32" onclick="handleSort('type')">ประเภท <i data-lucide="arrow-up-down" class="sort-icon" id="icon-type"></i></th>
+                            <th class="p-4 border-b sort-header" onclick="handleSort('teacher')">อาจารย์ <i data-lucide="arrow-up-down" class="sort-icon" id="icon-teacher"></i></th>
+                            <th class="p-4 border-b sort-header w-1/4" onclick="handleSort('details')">รายละเอียด <i data-lucide="arrow-up-down" class="sort-icon" id="icon-details"></i></th>
+                            <th class="p-4 border-b text-right w-24">จัดการ</th>
+                        </tr>
+                        <tr class="bg-slate-50">
+                            <th class="p-2 border-b relative">
+                                <!-- FILTER: เลือกสถานะจริง -->
+                                <div id="status-list" class="dropdown-check-list" tabindex="100">
+                                    <div class="anchor" onclick="this.parentNode.classList.toggle('visible')">เลือกสถานะ <i data-lucide="chevron-down" class="w-4 h-4"></i></div>
+                                    <ul class="items">
+                                        <li><label class="font-bold text-slate-400 bg-slate-100 p-1">กลุ่มรอทำ</label></li>
+                                        <li><label><input type="checkbox" value="รับทราบ" checked onchange="handleStatusFilterChange()"> รับทราบ</label></li>
+                                        <li><label><input type="checkbox" value="ยังไม่ได้เริ่ม" checked onchange="handleStatusFilterChange()"> ยังไม่ได้เริ่ม</label></li>
+                                        <li><label class="font-bold text-slate-400 bg-slate-100 p-1 mt-1">กลุ่มกำลังทำ</label></li>
+                                        <li><label><input type="checkbox" value="กำลังทำอยู่" checked onchange="handleStatusFilterChange()"> กำลังทำอยู่</label></li>
+                                        <li><label class="font-bold text-slate-400 bg-slate-100 p-1 mt-1">กลุ่มเสร็จสิ้น</label></li>
+                                        <li><label><input type="checkbox" value="ส่งแล้ว" onchange="handleStatusFilterChange()"> ส่งแล้ว</label></li>
+                                        <li><label><input type="checkbox" value="ทำแล้ว" onchange="handleStatusFilterChange()"> ทำแล้ว</label></li>
+                                        <li><label><input type="checkbox" value="สอบแล้ว" onchange="handleStatusFilterChange()"> สอบแล้ว</label></li>
+                                        <!-- Fallback for dirty data -->
+                                        <li><label class="font-bold text-red-400 bg-red-50 p-1 mt-1">ข้อมูลเก่า</label></li>
+                                        <li><label><input type="checkbox" value="true" onchange="handleStatusFilterChange()"> true (รอแก้ไข)</label></li>
+                                    </ul>
+                                </div>
+                            </th>
+                            <th class="p-2 border-b"><div class="flex flex-col gap-1"><input type="date" id="filterDateFrom" onchange="handleFilter('dateFrom', this.value)" class="w-full p-1 border rounded text-xs" placeholder="จาก"><input type="date" id="filterDateTo" onchange="handleFilter('dateTo', this.value)" class="w-full p-1 border rounded text-xs" placeholder="ถึง"></div></th>
+                            <th class="p-2 border-b"><input type="text" onkeyup="handleFilter('subject', this.value)" class="w-full p-1 border rounded text-xs" placeholder="ค้นหาวิชา..."></th>
+                            <th class="p-2 border-b">
+                                <select onchange="handleFilter('type', this.value)" class="w-full p-1 border rounded text-xs">
+                                    <option value="">ทั้งหมด</option>
+                                    <option value="การบ้าน">การบ้าน</option>
+                                    <option value="สอบ">สอบ</option>
+                                    <option value="โครงงาน">โครงงาน</option>
+                                    <option value="กิจกรรม">กิจกรรม</option>
+                                    <option value="แจ้งเตือน">แจ้งเตือน</option>
+                                </select>
+                            </th>
+                            <th class="p-2 border-b"><input type="text" onkeyup="handleFilter('teacher', this.value)" class="w-full p-1 border rounded text-xs" placeholder="ค้นหา..."></th>
+                            <th class="p-2 border-b"><input type="text" onkeyup="handleFilter('details', this.value)" class="w-full p-1 border rounded text-xs" placeholder="ค้นหา..."></th>
+                            <th class="p-2 border-b"></th>
+                        </tr>
+                    </thead>
+                    <tbody id="taskTableBody" class="text-sm"></tbody>
+                </table>
+                <div id="noDataMessage" class="hidden p-8 text-center text-slate-400">ไม่พบข้อมูลที่ตรงกับเงื่อนไข</div>
+            </div>
+        </section>
+
+        <!-- KANBAN -->
+        <section id="kanban" class="page-section hidden">
+            <h2 class="text-2xl font-bold text-slate-800 mb-4">
+                กระดานงาน
+                <span id="kanbanCountBadge" class="ml-2 text-lg text-slate-500 font-medium"></span>
+            </h2>
+            <div class="flex flex-col md:flex-row gap-2 mb-6 items-start md:items-center justify-between">
+                <div class="flex gap-2 items-center w-full md:w-auto">
+                    <div class="relative flex-1 md:w-80">
+                        <input type="text" id="kanbanSearch" onkeyup="handleKanbanSearch(this.value)" placeholder="ค้นหางาน..." class="w-full pl-10 pr-4 py-2 border rounded-xl shadow-sm focus:ring-2 focus:ring-blue-100 transition">
+                        <i data-lucide="search" class="absolute left-3 top-2.5 text-slate-400 w-5 h-5"></i>
+                    </div>
+                    <button onclick="startVoiceSearch()" id="micBtn" class="bg-white px-3 py-2 rounded-xl border hover:bg-slate-50 text-slate-500 transition shadow-sm"><i data-lucide="mic"></i></button>
+                    <button onclick="toggleVoiceLang()" id="langToggle" class="bg-white px-3 py-2 rounded-xl border hover:bg-slate-50 text-blue-600 font-bold transition shadow-sm text-sm">TH</button>
+                </div>
+                <div class="flex gap-2">
+                    <button onclick="toggleAllKanban(true)" class="bg-white px-3 py-2 rounded-xl border hover:bg-slate-50 text-slate-600 text-sm flex items-center gap-1"><i data-lucide="chevrons-down-up" class="w-4 h-4"></i> <span class="hidden sm:inline">ขยาย</span></button>
+                    <button onclick="toggleAllKanban(false)" class="bg-white px-3 py-2 rounded-xl border hover:bg-slate-50 text-slate-600 text-sm flex items-center gap-1"><i data-lucide="chevrons-up-down" class="w-4 h-4"></i> <span class="hidden sm:inline">ย่อ</span></button>
+                </div>
+            </div>
+            <div class="kanban-mobile-tabs">
+                <div class="kanban-tab active" onclick="switchKanbanTab('todo', this)">รอทำ</div>
+                <div class="kanban-tab" onclick="switchKanbanTab('doing', this)">กำลังทำ</div>
+                <div class="kanban-tab" onclick="switchKanbanTab('done', this)">เสร็จสิ้น</div>
+            </div>
+            <div class="kanban-board">
+                <!-- Group 1 -->
+                <div class="kanban-col active-col" id="col-container-todo">
+                    <div class="flex items-center gap-2 mb-4"><span class="w-3 h-3 rounded-full bg-slate-400"></span><h3 class="font-bold text-slate-700">รอทำ (To Do)</h3></div>
+                    <div class="text-xs text-slate-500 mb-2 px-2">(รับทราบ, ยังไม่ได้เริ่ม)</div>
+                    <div id="col-todo" class="space-y-3"></div>
+                </div>
+                <!-- Group 2 -->
+                <div class="kanban-col" id="col-container-doing">
+                    <div class="flex items-center gap-2 mb-4"><span class="w-3 h-3 rounded-full bg-blue-500"></span><h3 class="font-bold text-slate-700">กำลังทำ (Doing)</h3></div>
+                    <div class="text-xs text-slate-500 mb-2 px-2">(กำลังทำอยู่)</div>
+                    <div id="col-doing" class="space-y-3"></div>
+                </div>
+                <!-- Group 3 -->
+                <div class="kanban-col" id="col-container-done">
+                    <div class="flex items-center gap-2 mb-4"><span class="w-3 h-3 rounded-full bg-green-500"></span><h3 class="font-bold text-slate-700">เสร็จสิ้น (Done)</h3></div>
+                    <div class="text-xs text-slate-500 mb-2 px-2">(ส่งแล้ว, ทำแล้ว, สอบแล้ว)</div>
+                    <div id="col-done" class="space-y-3"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- CALENDAR -->
+        <section id="calendar" class="page-section hidden">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-2xl font-bold text-slate-800">ปฏิทินงาน</h2>
+                <div class="flex gap-2">
+                    <button onclick="changeMonth(-1)" class="p-2 hover:bg-white rounded-lg"><i data-lucide="chevron-left"></i></button>
+                    <span id="currentMonthYear" class="font-bold text-lg py-1 px-4 bg-white rounded-lg shadow-sm"></span>
+                    <button onclick="changeMonth(1)" class="p-2 hover:bg-white rounded-lg"><i data-lucide="chevron-right"></i></button>
+                    <button onclick="goToToday()" class="ml-2 px-3 py-1 bg-blue-100 text-blue-600 rounded-lg text-sm font-medium hover:bg-blue-200">วันนี้</button>
+                </div>
+            </div>
+            <div class="calendar-header grid grid-cols-7 mb-2 rounded-lg bg-white shadow-sm">
+                <div class="text-red-500">อา</div><div>จ</div><div>อ</div><div>พ</div><div>พฤ</div><div>ศ</div><div class="text-red-500">ส</div>
+            </div>
+            <div id="calendarGrid" class="calendar-grid mb-8"></div>
+        </section>
+
+        <!-- SETTINGS -->
+        <section id="settings" class="page-section hidden">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-2xl font-bold text-slate-800">ตั้งค่ารายวิชา</h2>
+                <button onclick="openSettingModal()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg flex items-center gap-2"><i data-lucide="plus"></i> เพิ่มวิชา</button>
+            </div>
+            <div class="bg-white rounded-xl shadow-sm overflow-hidden"><table class="w-full text-left border-collapse"><thead class="bg-slate-50 text-slate-600"><tr><th class="p-4 border-b">วิชา</th><th class="p-4 border-b">อาจารย์ผู้สอน</th><th class="p-4 border-b text-right">จัดการ</th></tr></thead><tbody id="settingsTableBody"></tbody></table></div>
+        </section>
+
+        <!-- HOLIDAYS -->
+        <section id="holidays" class="page-section hidden">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-2xl font-bold text-slate-800">ตั้งค่าวันหยุด</h2>
+                <div class="flex gap-2">
+                    <button onclick="setDefaultHolidays()" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg"><i data-lucide="refresh-cw"></i> โหลดวันหยุด</button>
+                    <button onclick="openHolidayModal()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg"><i data-lucide="plus"></i> เพิ่มวันหยุด</button>
+                </div>
+            </div>
+            <div class="bg-white rounded-xl shadow-sm overflow-hidden"><table class="w-full text-left border-collapse"><thead class="bg-slate-50 text-slate-600"><tr><th class="p-4 border-b">วันที่</th><th class="p-4 border-b">ชื่อวันหยุด</th><th class="p-4 border-b">ประเภท</th><th class="p-4 border-b text-right">จัดการ</th></tr></thead><tbody id="holidaysTableBody"></tbody></table></div>
+        </section>
+    </div>
+
+    <!-- MODAL TASK -->
+    <div id="taskModal" class="fixed inset-0 bg-black/50 hidden z-50 flex justify-center items-center p-4">
+        <div class="bg-white rounded-2xl w-full max-w-lg max-h-[90vh] flex flex-col">
+            <div class="p-4 border-b flex justify-between items-center bg-white rounded-t-2xl z-10 flex-none sticky top-0">
+                <h3 class="text-xl font-bold text-slate-800" id="modalTitle">เพิ่มงานใหม่</h3>
+                <div class="flex gap-2">
+                    <button type="button" onclick="closeModal('taskModal')" class="px-3 py-1.5 border rounded-lg text-sm hover:bg-slate-50">ยกเลิก</button>
+                    <button type="submit" form="taskForm" class="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700">บันทึก</button>
+                </div>
+            </div>
+            <div class="p-6 overflow-y-auto flex-1">
+                <form id="taskForm" class="space-y-4">
+                    <input type="hidden" id="editRowIndex">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">สถานะ</label>
+                        <select id="inpStatus" class="w-full p-2 border rounded-lg bg-slate-50">
+                            <!-- บังคับค่าที่ถูกต้องเท่านั้น -->
+                            <optgroup label="กลุ่มรอทำ">
+                                <option value="รับทราบ">รับทราบ</option>
+                                <option value="ยังไม่ได้เริ่ม">ยังไม่ได้เริ่ม</option>
+                            </optgroup>
+                            <optgroup label="กลุ่มกำลังทำ">
+                                <option value="กำลังทำอยู่">กำลังทำอยู่</option>
+                            </optgroup>
+                            <optgroup label="กลุ่มเสร็จสิ้น">
+                                <option value="ส่งแล้ว">ส่งแล้ว</option>
+                                <option value="ทำแล้ว">ทำแล้ว</option>
+                                <option value="สอบแล้ว">สอบแล้ว</option>
+                            </optgroup>
+                        </select>
+                    </div>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div><label class="block text-sm font-medium text-slate-700 mb-1">วันที่ส่ง</label><input type="date" id="inpDueDate" class="w-full p-2 border rounded-lg" required></div>
+                        <div><label class="block text-sm font-medium text-slate-700 mb-1">วิชา</label><select id="inpSubject" class="w-full p-2 border rounded-lg" required></select></div>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">ประเภท</label>
+                        <div class="flex flex-wrap gap-4 mt-2">
+                            <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="type" value="การบ้าน" checked> <span class="text-sm">การบ้าน</span></label>
+                            <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="type" value="สอบ"> <span class="text-sm">สอบ</span></label>
+                            <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="type" value="โครงงาน"> <span class="text-sm">โครงงาน</span></label>
+                            <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="type" value="กิจกรรม"> <span class="text-sm">กิจกรรม</span></label>
+                            <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="type" value="แจ้งเตือน"> <span class="text-sm">แจ้งเตือน</span></label>
+                        </div>
+                    </div>
+                    <div><label class="block text-sm font-medium text-slate-700 mb-1">อาจารย์</label><input type="text" id="inpTeacher" class="w-full p-2 border rounded-lg bg-slate-50" readonly placeholder="จะขึ้นอัตโนมัติตามวิชา"></div>
+                    <div><label class="block text-sm font-medium text-slate-700 mb-1">รายละเอียด</label><textarea id="inpDetails" class="w-full p-2 border rounded-lg" rows="3"></textarea></div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- OTHER MODALS -->
+    <div id="dateModal" class="fixed inset-0 bg-black/50 hidden z-50 flex justify-center items-center p-4">
+        <div class="bg-white rounded-2xl w-full max-w-lg max-h-[80vh] flex flex-col">
+            <div class="flex justify-between items-center p-4 border-b bg-white rounded-t-2xl flex-none sticky top-0">
+                <h3 class="text-xl font-bold text-slate-800 flex items-center gap-2"><i data-lucide="calendar-check" class="text-blue-500"></i> งานวันที่ <span id="modalDateDisplay"></span></h3>
+                <button onclick="closeModal('dateModal')" class="px-3 py-1.5 bg-slate-100 rounded-lg text-slate-600 text-sm hover:bg-slate-200">ปิด</button>
+            </div>
+            <div id="dateModalTasks" class="p-4 space-y-3 flex-1 overflow-y-auto"></div>
+        </div>
+    </div>
+
+    <div id="settingModal" class="fixed inset-0 bg-black/50 hidden z-50 flex justify-center items-center p-4">
+        <div class="bg-white rounded-2xl w-full max-w-md flex flex-col">
+            <div class="p-4 border-b flex justify-between items-center bg-white rounded-t-2xl sticky top-0"><h3 class="text-xl font-bold">จัดการวิชา</h3><div class="flex gap-2"><button onclick="closeModal('settingModal')" class="px-3 py-1.5 border rounded-lg text-sm">ยกเลิก</button><button type="submit" form="settingForm" class="px-3 py-1.5 bg-indigo-600 text-white rounded-lg text-sm">บันทึก</button></div></div>
+            <div class="p-6"><form id="settingForm" class="space-y-4"><input type="hidden" id="editSettingRowIndex"><div><label class="block text-sm font-medium mb-1">วิชา</label><input type="text" id="inpSetSubject" class="w-full p-2 border rounded-lg" required></div><div><label class="block text-sm font-medium mb-1">อาจารย์</label><input type="text" id="inpSetTeacher" class="w-full p-2 border rounded-lg"></div></form></div>
+        </div>
+    </div>
+
+    <div id="holidayModal" class="fixed inset-0 bg-black/50 hidden z-50 flex justify-center items-center p-4">
+        <div class="bg-white rounded-2xl w-full max-w-md flex flex-col">
+            <div class="p-4 border-b flex justify-between items-center bg-white rounded-t-2xl sticky top-0"><h3 class="text-xl font-bold">จัดการวันหยุด</h3><div class="flex gap-2"><button onclick="closeModal('holidayModal')" class="px-3 py-1.5 border rounded-lg text-sm">ยกเลิก</button><button type="submit" form="holidayForm" class="px-3 py-1.5 bg-pink-600 text-white rounded-lg text-sm">บันทึก</button></div></div>
+            <div class="p-6"><form id="holidayForm" class="space-y-4"><input type="hidden" id="editHolidayRowIndex"><div><label class="block text-sm font-medium mb-1">ชื่อ</label><input type="text" id="inpHolName" class="w-full p-2 border rounded-lg" required></div><div><label class="block text-sm font-medium mb-1">วันที่</label><input type="date" id="inpHolDate" class="w-full p-2 border rounded-lg" required></div></form></div>
+        </div>
+    </div>
+
+    <script>
+        const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz_lU1HJdQ8mRhHmOolLuzBADm2x0HHy8lxbpK_N5X3OFlE02-_4EfGKOJTxDq3BdwlyA/exec"; // **อย่าลืมใส่ URL**
+        let globalData = { tasks: [], settings: [], holidays: [] };
+        let currentDate = new Date();
+        let voiceLang = 'th-TH';
+        let kanbanSearchText = '', kanbanExpandAll = false;
+        let sortState = { column: 'dueDate', direction: 'asc' };
+        let filterState = { status: ['รับทราบ', 'ยังไม่ได้เริ่ม', 'กำลังทำอยู่'], dateFrom: '', dateTo: '', subject: '', type: '', teacher: '', details: '' };
+
+        function getKanbanGroup(status) {
+            const s = String(status).trim();
+            if (['รับทราบ', 'ยังไม่ได้เริ่ม'].includes(s)) return 'todo';
+            if (['กำลังทำอยู่'].includes(s)) return 'doing';
+            if (['ส่งแล้ว', 'ทำแล้ว', 'สอบแล้ว', 'true', 'TRUE'].includes(s)) return 'done';
+            return 'todo'; 
+        }
+
+        // --- NAVIGATION ---
+        function switchPage(pageId) {
+            document.querySelectorAll('.page-section').forEach(el => el.classList.add('hidden'));
+            document.getElementById(pageId).classList.remove('hidden');
+            document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+            const navs = ['dashboard', 'tasks', 'kanban', 'calendar', 'settings', 'holidays'];
+            const idx = navs.indexOf(pageId);
+            if(idx >= 0) document.querySelectorAll('.nav-item')[idx].classList.add('active');
+            if (window.innerWidth < 1024) toggleSidebar();
+        }
+
+        function toggleSidebar() { document.getElementById('sidebar').classList.toggle('active'); }
+
+        // --- INIT ---
+        window.onload = init;
+        async function init() {
+            lucide.createIcons();
+            await fetchData();
+            renderAll();
+            document.addEventListener('click', function(e) {
+                const list = document.getElementById('status-list');
+                if (list && !list.contains(e.target)) list.classList.remove('visible');
+            });
+            
+            // Fix: Add change listener for subject to auto-fill teacher
+            document.getElementById('inpSubject').addEventListener('change', function() {
+                 const selectedSubj = this.value;
+                 const setting = globalData.settings.find(s => s.subject === selectedSubj);
+                 if(setting) {
+                     document.getElementById('inpTeacher').value = setting.teacher || '';
+                 } else {
+                     document.getElementById('inpTeacher').value = '';
+                 }
+            });
+        }
+
+        async function fetchData() {
+            document.getElementById('loading').style.display = 'flex';
+            try {
+                const response = await fetch(SCRIPT_URL);
+                const data = await response.json();
+                globalData = {
+                    tasks: Array.isArray(data.tasks) ? data.tasks : [],
+                    settings: Array.isArray(data.settings) ? data.settings : [],
+                    holidays: Array.isArray(data.holidays) ? data.holidays : []
+                };
+                updateSubjectDropdown();
+            } catch (error) {
+                console.error("Error:", error);
+                Swal.fire({ icon: 'error', title: 'เชื่อมต่อไม่ได้', text: 'ตรวจสอบ URL AppScript' });
+            } finally {
+                document.getElementById('loading').style.display = 'none';
+            }
+        }
+
+        async function postData(payload) {
+            document.getElementById('loading').style.display = 'flex';
+            try {
+                await fetch(SCRIPT_URL, { method: 'POST', body: JSON.stringify(payload) });
+                await fetchData();
+                renderAll();
+                Swal.fire({ icon: 'success', title: 'บันทึกสำเร็จ', timer: 1500, showConfirmButton: false });
+            } catch (error) {
+                Swal.fire('Error', 'บันทึกไม่สำเร็จ', 'error');
+            } finally {
+                document.getElementById('loading').style.display = 'none';
+            }
+        }
+
+        function renderAll() {
+            renderDashboard();
+            renderTasks();
+            renderKanban();
+            renderCalendar(currentDate);
+            renderSettings();
+            renderHolidays();
+        }
+
+        // --- DASHBOARD ---
+        function renderDashboard() {
+            const tasks = globalData.tasks;
+            document.getElementById('totalTasks').textContent = tasks.length;
+            const pending = tasks.filter(t => ['todo', 'doing'].includes(getKanbanGroup(t.status))).length;
+            document.getElementById('pendingTasks').textContent = pending;
+            const completed = tasks.filter(t => getKanbanGroup(t.status) === 'done').length;
+            document.getElementById('completedTasks').textContent = completed;
+
+            const today = new Date(); today.setHours(0,0,0,0);
+            const urgent = tasks.filter(t => {
+                if (getKanbanGroup(t.status) === 'done') return false;
+                const due = new Date(t.dueDate);
+                const diff = Math.ceil((due - today) / (1000 * 60 * 60 * 24));
+                return diff >= 0 && diff <= 3;
+            }).length;
+            document.getElementById('urgentTasks').textContent = urgent;
+            
+            const alertSec = document.getElementById('examAlertSection');
+            const list = document.getElementById('examList');
+            list.innerHTML = '';
+            const exams = tasks.filter(t => t.type === 'สอบ' && getKanbanGroup(t.status) !== 'done' && new Date(t.dueDate) >= today).sort((a,b) => new Date(a.dueDate) - new Date(b.dueDate));
+            if(exams.length > 0) {
+                alertSec.classList.remove('hidden');
+                exams.forEach(t => {
+                    const diff = Math.ceil((new Date(t.dueDate) - today) / (1000 * 60 * 60 * 24));
+                    // Added details to Exam Alert
+                    list.innerHTML += `<div class="p-4 bg-red-50 border border-red-100 rounded-lg flex justify-between items-start exam-alert">
+                        <div>
+                            <div class="font-bold text-red-700">${t.subject}</div>
+                            <div class="text-sm text-red-500 mb-1">สอบ: ${t.dueDate} (อีก ${diff} วัน)</div>
+                            <div class="text-xs text-red-400 bg-white/50 p-1 rounded inline-block">${t.details || '-'}</div>
+                        </div>
+                        <i data-lucide="alert-triangle" class="text-red-500 mt-1"></i>
+                    </div>`;
+                });
+                lucide.createIcons();
+            } else { alertSec.classList.add('hidden'); }
+        }
+
+        function filterFromDashboard(type) {
+            switchPage('tasks');
+            const allBoxes = document.querySelectorAll('#status-list input[type="checkbox"]');
+            allBoxes.forEach(cb => cb.checked = false);
+            
+            let targets = [];
+            
+            // Reset date filters first
+            filterState.dateFrom = '';
+            filterState.dateTo = '';
+            document.getElementById('filterDateFrom').value = '';
+            document.getElementById('filterDateTo').value = '';
+
+            if (type === 'all') {
+                targets = ['รับทราบ', 'ยังไม่ได้เริ่ม', 'กำลังทำอยู่', 'ส่งแล้ว', 'ทำแล้ว', 'สอบแล้ว', 'true'];
+            } 
+            else if (type === 'pending') {
+                targets = ['รับทราบ', 'ยังไม่ได้เริ่ม', 'กำลังทำอยู่'];
+            } 
+            else if (type === 'urgent') {
+                // Urgent Logic: Status Pending + Due Date within 3 days
+                targets = ['รับทราบ', 'ยังไม่ได้เริ่ม', 'กำลังทำอยู่'];
+                
+                const today = new Date();
+                const next3Days = new Date();
+                next3Days.setDate(today.getDate() + 3);
+                
+                const fDate = today.toISOString().split('T')[0];
+                const tDate = next3Days.toISOString().split('T')[0];
+                
+                filterState.dateFrom = fDate;
+                filterState.dateTo = tDate;
+                document.getElementById('filterDateFrom').value = fDate;
+                document.getElementById('filterDateTo').value = tDate;
+                
+                // Force sort by date asc
+                sortState.column = 'dueDate';
+                sortState.direction = 'asc';
+            } 
+            else if (type === 'completed') {
+                targets = ['ส่งแล้ว', 'ทำแล้ว', 'สอบแล้ว', 'true'];
+            }
+
+            allBoxes.forEach(cb => { if(targets.includes(cb.value)) cb.checked = true; });
+            handleStatusFilterChange();
+        }
+
+        // --- TASKS TABLE ---
+        function handleSort(col) {
+            if(sortState.column === col) sortState.direction = sortState.direction === 'asc' ? 'desc' : 'asc';
+            else { sortState.column = col; sortState.direction = 'asc'; }
+            renderTasks();
+        }
+        function handleFilter(key, val) { filterState[key] = val.trim().toLowerCase(); renderTasks(); }
+        function handleStatusFilterChange() {
+            const cbs = document.querySelectorAll('#status-list input[type="checkbox"]');
+            filterState.status = [];
+            cbs.forEach(cb => { if(cb.checked) filterState.status.push(cb.value); });
+            const countLabel = document.querySelector('#status-list .anchor');
+            if(countLabel) countLabel.innerHTML = `เลือกสถานะ (${filterState.status.length}) <i data-lucide="chevron-down" class="w-4 h-4"></i>`;
+            renderTasks();
+        }
+
+        function renderTasks() {
+            const tbody = document.getElementById('taskTableBody');
+            tbody.innerHTML = '';
+            let filtered = globalData.tasks.filter(t => {
+                if (filterState.status.length > 0 && !filterState.status.includes(t.status)) return false;
+                if (filterState.dateFrom && new Date(t.dueDate) < new Date(filterState.dateFrom)) return false;
+                if (filterState.dateTo && new Date(t.dueDate) > new Date(filterState.dateTo)) return false;
+                if (filterState.subject && !t.subject.toLowerCase().includes(filterState.subject)) return false;
+                if (filterState.type && t.type !== filterState.type) return false;
+                if (filterState.teacher && !String(t.teacher).toLowerCase().includes(filterState.teacher)) return false;
+                if (filterState.details && !t.details.toLowerCase().includes(filterState.details)) return false;
+                return true;
+            });
+
+            // Update Badge Count
+            document.getElementById('taskCountBadge').innerText = `(${filtered.length})`;
+
+            filtered.sort((a,b) => {
+                let va = a[sortState.column] || '', vb = b[sortState.column] || '';
+                if(sortState.column === 'dueDate') { va = new Date(va).getTime(); vb = new Date(vb).getTime(); }
+                else { va = String(va).toLowerCase(); vb = String(vb).toLowerCase(); }
+                return (va < vb ? -1 : 1) * (sortState.direction==='asc'?1:-1);
+            });
+
+            if(filtered.length===0) document.getElementById('noDataMessage').classList.remove('hidden');
+            else {
+                document.getElementById('noDataMessage').classList.add('hidden');
+                filtered.forEach(t => {
+                    const col = getKanbanGroup(t.status);
+                    let badge = 'bg-slate-100 text-slate-600';
+                    if(col==='done') badge='bg-green-100 text-green-700'; else if(col==='doing') badge='bg-blue-100 text-blue-700'; else badge='bg-yellow-100 text-yellow-700';
+                    tbody.innerHTML += `
+                    <tr class="border-b hover:bg-slate-50">
+                        <td class="p-4"><span class="px-2 py-1 rounded-full text-xs font-bold ${badge}">${t.status}</span></td>
+                        <td class="p-4 whitespace-nowrap">${t.dueDate}</td>
+                        <td class="p-4 font-medium">${t.subject}</td>
+                        <td class="p-4"><span class="text-xs border px-1 rounded">${t.type}</span></td>
+                        <td class="p-4 text-slate-500">${t.teacher||'-'}</td>
+                        <td class="p-4 text-slate-500 max-w-xs truncate">${t.details||'-'}</td>
+                        <td class="p-4 text-right">
+                            <button onclick="editTask(${t.rowIndex})" class="text-blue-500 hover:bg-blue-50 p-2 rounded"><i data-lucide="edit"></i></button>
+                            <button onclick="deleteTask(${t.rowIndex})" class="text-red-500 hover:bg-red-50 p-2 rounded"><i data-lucide="trash-2"></i></button>
+                        </td>
+                    </tr>`;
+                });
+            }
+            lucide.createIcons();
+        }
+
+        // --- KANBAN ---
+        function renderKanban() {
+            const cols = { todo: document.getElementById('col-todo'), doing: document.getElementById('col-doing'), done: document.getElementById('col-done') };
+            Object.values(cols).forEach(c => c.innerHTML = '');
+            let tasks = globalData.tasks;
+            if(kanbanSearchText) tasks = tasks.filter(t => (t.subject+t.details+t.status).toLowerCase().includes(kanbanSearchText));
+            
+            // Update Badge Count
+            document.getElementById('kanbanCountBadge').innerText = `(${tasks.length})`;
+
+            tasks.forEach(t => {
+                const colKey = getKanbanGroup(t.status);
+                const el = document.createElement('div');
+                el.className = 'kanban-item';
+                // Add expanded class if expandAll is true
+                if (kanbanExpandAll) el.classList.add('expanded');
+                
+                let borderColor = 'border-slate-100';
+                if(colKey==='todo') borderColor='border-yellow-100'; if(colKey==='doing') borderColor='border-blue-100'; if(colKey==='done') borderColor='border-green-100';
+                
+                // Truncate details for collapsed view (70 chars)
+                let shortDetails = t.details || '';
+                if(shortDetails.length > 70) shortDetails = shortDetails.substring(0, 70) + '...';
+                else if(shortDetails === '') shortDetails = '-';
+
+                el.innerHTML = `
+                    <div class="flex flex-col gap-1 cursor-pointer" onclick="this.parentElement.classList.toggle('expanded')">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="font-bold text-slate-700 truncate flex-1 text-sm">${t.subject}</div>
+                            <div class="flex items-center gap-2 flex-none">
+                                <span class="text-[10px] px-1.5 py-0.5 rounded border ${borderColor} font-medium bg-white">${t.status}</span>
+                            </div>
+                        </div>
+                        <div class="flex justify-between items-start">
+                             <!-- Short Description shown ONLY when NOT expanded (handled by CSS) -->
+                             <div class="text-xs text-slate-400 kanban-short-desc">${shortDetails}</div>
+                             <span class="text-[10px] text-slate-400 whitespace-nowrap ml-auto">${t.dueDate}</span>
+                        </div>
+                    </div>
+                    <div class="kanban-expanded-content">
+                        <div class="text-xs text-slate-500 mb-2 flex items-center gap-2">
+                             <span class="px-2 py-0.5 bg-slate-100 rounded text-slate-600">${t.type}</span>
+                             ${t.teacher ? `<span class="flex items-center gap-1"><i data-lucide="user" class="w-3 h-3"></i> ${t.teacher}</span>` : ''}
+                        </div>
+                        <p class="text-sm text-slate-600 bg-slate-50 p-2 rounded mb-2">${t.details || '-'}</p>
+                        <div class="flex justify-end pt-2 border-t border-slate-100 gap-2">
+                             <button onclick="editTask(${t.rowIndex})" class="text-xs text-blue-500 hover:underline">แก้ไข</button>
+                        </div>
+                    </div>`;
+                cols[colKey].appendChild(el);
+            });
+            lucide.createIcons();
+        }
+        function handleKanbanSearch(val) { kanbanSearchText = val.toLowerCase(); renderKanban(); }
+        function toggleAllKanban(expand) { kanbanExpandAll = expand; renderKanban(); }
+        function switchKanbanTab(id, el) {
+            document.querySelectorAll('.kanban-tab').forEach(t=>t.classList.remove('active')); el.classList.add('active');
+            document.querySelectorAll('.kanban-col').forEach(c=>c.classList.remove('active-col'));
+            document.getElementById('col-container-'+id).classList.add('active-col');
+        }
+
+        // --- CALENDAR ---
+        function renderCalendar(date) {
+            let month = date.getMonth(); let year = date.getFullYear();
+            const months = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+            document.getElementById('currentMonthYear').textContent = `${months[month]} ${year + 543}`;
+            const grid = document.getElementById('calendarGrid');
+            grid.innerHTML = '';
+            
+            const first = new Date(year, month, 1);
+            const days = new Date(year, month + 1, 0).getDate();
+            const startDay = first.getDay();
+
+            for(let i=0; i<startDay; i++) grid.innerHTML += `<div class="calendar-day bg-slate-100 opacity-50"></div>`;
+            for(let d=1; d<=days; d++) {
+                const dateStr = `${year}-${String(month+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+                const div = document.createElement('div');
+                div.className = 'calendar-day';
+                div.innerHTML = `<span class="font-semibold text-slate-700">${d}</span>`;
+                const dayW = new Date(year, month, d).getDay();
+                if(dayW===0||dayW===6) div.classList.add('day-weekend');
+                const hol = globalData.holidays.find(h=>h.date===dateStr);
+                if(hol) { div.classList.add('day-holiday'); div.innerHTML += `<span class="holiday-label">${hol.name}</span>`; }
+                const today = new Date().toISOString().split('T')[0];
+                if(dateStr===today) div.classList.add('day-today');
+                const tasks = globalData.tasks.filter(t=>t.dueDate===dateStr);
+                if(tasks.length>0) {
+                    const dots = document.createElement('div');
+                    dots.className = "flex flex-wrap gap-0.5 mt-1";
+                    tasks.forEach(t=>{
+                        const dot = document.createElement('span');
+                        dot.className = "task-dot " + (t.type==='สอบ'?'bg-red-500':'bg-blue-500');
+                        dots.appendChild(dot);
+                    });
+                    div.appendChild(dots);
+                }
+                div.onclick = () => selectDate(dateStr, div);
+                grid.appendChild(div);
+            }
+        }
+        function changeMonth(d) { currentDate.setMonth(currentDate.getMonth()+d); renderCalendar(currentDate); }
+        function goToToday() { currentDate = new Date(); renderCalendar(currentDate); }
+        function selectDate(dateStr, el) {
+            document.querySelectorAll('.calendar-day').forEach(e=>e.classList.remove('day-selected'));
+            el.classList.add('day-selected');
+            document.getElementById('modalDateDisplay').textContent = dateStr;
+            const con = document.getElementById('dateModalTasks');
+            con.innerHTML = '';
+            const tasks = globalData.tasks.filter(t=>t.dueDate===dateStr).sort((a,b)=>(a.type==='สอบ'?-1:1));
+            if(tasks.length===0) con.innerHTML = '<p class="text-slate-400 text-center py-8">ไม่มีงาน</p>';
+            else {
+                tasks.forEach(t=>{
+                    const isExam = t.type==='สอบ';
+                    const col = getKanbanGroup(t.status);
+                    let badge = 'bg-slate-100 text-slate-600';
+                    if(col==='done') badge='bg-green-100 text-green-700'; else if(col==='doing') badge='bg-blue-100 text-blue-700'; else badge='bg-yellow-100 text-yellow-700';
+                    con.innerHTML += `
+                    <div class="p-4 rounded-xl border ${isExam?'bg-red-50 border-red-200':'bg-slate-50 border-slate-200'}">
+                        <div class="flex justify-between items-start mb-2">
+                            <h4 class="font-bold ${isExam?'text-red-700':'text-slate-700'}">${t.subject} (${t.type})</h4>
+                            <span class="text-xs px-2 py-1 rounded-full ${badge} font-bold">${t.status}</span>
+                        </div>
+                        <p class="text-slate-600 mb-2">${t.details||'-'}</p>
+                        <div class="mt-3 pt-3 border-t border-slate-200 flex justify-end gap-2">
+                            <button onclick="closeModal('dateModal'); editTask(${t.rowIndex})" class="text-sm text-blue-600 hover:underline">แก้ไข</button>
+                        </div>
+                    </div>`;
+                });
+            }
+            document.getElementById('dateModal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        // --- UTILS & HELPERS ---
+        function renderSettings() {
+            const tbody = document.getElementById('settingsTableBody'); if(!tbody) return; tbody.innerHTML = '';
+            const settings = globalData.settings;
+            if(settings.length===0) tbody.innerHTML = '<tr><td colspan="3" class="p-4 text-center text-slate-400">ยังไม่มีข้อมูลวิชา</td></tr>';
+            settings.forEach(s => {
+                tbody.innerHTML += `<tr class="border-b hover:bg-slate-50"><td class="p-4">${s.subject}</td><td class="p-4">${s.teacher}</td><td class="p-4 text-right"><button onclick="editSetting(${s.rowIndex}, '${s.subject}', '${s.teacher}')" class="text-blue-500 hover:bg-blue-50 p-2 rounded"><i data-lucide="edit"></i></button><button onclick="deleteSetting(${s.rowIndex})" class="text-red-500 hover:bg-red-50 p-2 rounded"><i data-lucide="trash-2"></i></button></td></tr>`;
+            });
+            lucide.createIcons();
+        }
+        function renderHolidays() {
+            const tbody = document.getElementById('holidaysTableBody'); if(!tbody) return; tbody.innerHTML = '';
+            const holidays = [...globalData.holidays].sort((a,b) => new Date(a.date) - new Date(b.date));
+            holidays.forEach(h => {
+                tbody.innerHTML += `<tr class="border-b hover:bg-slate-50"><td class="p-4">${h.date}</td><td class="p-4 font-medium text-slate-700">${h.name}</td><td class="p-4"><span class="px-2 py-1 rounded bg-slate-100 text-xs">${h.type}</span></td><td class="p-4 text-right"><button onclick="editHoliday(${h.rowIndex}, '${h.date}', '${h.name}')" class="text-blue-500 hover:bg-blue-50 p-2 rounded"><i data-lucide="edit"></i></button><button onclick="deleteHoliday(${h.rowIndex})" class="text-red-500 hover:bg-red-50 p-2 rounded"><i data-lucide="trash-2"></i></button></td></tr>`;
+            });
+            lucide.createIcons();
+        }
+        function updateSubjectDropdown() {
+            const select = document.getElementById('inpSubject'); if(!select) return; select.innerHTML = '';
+            globalData.settings.forEach(s => { const opt = document.createElement('option'); opt.value = s.subject; opt.textContent = s.subject; select.appendChild(opt); });
+        }
+        function toggleVoiceLang() { voiceLang = voiceLang==='th-TH'?'en-US':'th-TH'; document.getElementById('langToggle').innerText = voiceLang==='th-TH'?'TH':'EN'; }
+        function startVoiceSearch() {
+            if('webkitSpeechRecognition' in window) {
+                const r = new webkitSpeechRecognition(); r.lang = voiceLang; r.interimResults = false;
+                const btn = document.getElementById('micBtn'); btn.classList.add('mic-active');
+                r.onresult = (e) => { const txt = e.results[0][0].transcript; document.getElementById('kanbanSearch').value = txt; handleKanbanSearch(txt); btn.classList.remove('mic-active'); };
+                r.onerror = () => btn.classList.remove('mic-active'); r.onend = () => btn.classList.remove('mic-active'); r.start();
+            } else Swal.fire('ไม่รองรับ', 'Browser นี้ไม่รองรับเสียง', 'error');
+        }
+
+        function openTaskModal() { document.getElementById('taskModal').classList.remove('hidden'); document.getElementById('taskForm').reset(); document.getElementById('editRowIndex').value=''; document.getElementById('modalTitle').innerText='เพิ่มงานใหม่'; }
+        
+        function editTask(idx) {
+            const t = globalData.tasks.find(x=>x.rowIndex===idx); if(!t) return;
+            document.getElementById('editRowIndex').value = idx;
+            let statusToSet = t.status;
+            if(statusToSet === 'true' || statusToSet === 'TRUE') statusToSet = 'ส่งแล้ว';
+            document.getElementById('inpStatus').value = statusToSet;
+            document.getElementById('inpDueDate').value = t.dueDate;
+            const sel = document.getElementById('inpSubject'); sel.value = t.subject;
+            if(sel.value==="" && t.subject) { const opt=document.createElement('option'); opt.value=t.subject; opt.text=t.subject+" (Not Found)"; sel.add(opt); sel.value=t.subject; }
+            document.getElementById('inpTeacher').value = t.teacher;
+            document.getElementById('inpDetails').value = t.details;
+            document.getElementsByName('type').forEach(r => r.checked = (r.value===t.type));
+            document.getElementById('modalTitle').innerText='แก้ไขงาน';
+            document.getElementById('taskModal').classList.remove('hidden');
+        }
+        
+        function deleteTask(idx) { Swal.fire({title:'ยืนยันลบ?', icon:'warning', showCancelButton:true, confirmButtonColor:'#d33'}).then(r=>{if(r.isConfirmed) postData({action:'deleteTask', rowIndex:idx})}); }
+        function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+        
+        function openSettingModal() { document.getElementById('settingModal').classList.remove('hidden'); document.getElementById('settingForm').reset(); document.getElementById('editSettingRowIndex').value=''; }
+        function editSetting(idx,s,t) { document.getElementById('editSettingRowIndex').value=idx; document.getElementById('inpSetSubject').value=s; document.getElementById('inpSetTeacher').value=t; document.getElementById('settingModal').classList.remove('hidden'); }
+        function deleteSetting(idx) { Swal.fire({title:'ลบวิชา?', showCancelButton:true}).then(r=>{if(r.isConfirmed) postData({action:'deleteSetting', rowIndex:idx})}); }
+        function openHolidayModal() { document.getElementById('holidayModal').classList.remove('hidden'); document.getElementById('holidayForm').reset(); document.getElementById('editHolidayRowIndex').value=''; }
+        function editHoliday(idx,d,n) { document.getElementById('editHolidayRowIndex').value=idx; document.getElementById('inpHolDate').value=d; document.getElementById('inpHolName').value=n; document.getElementById('holidayModal').classList.remove('hidden'); }
+        function deleteHoliday(idx) { Swal.fire({title:'ลบวันหยุด?', showCancelButton:true}).then(r=>{if(r.isConfirmed) postData({action:'deleteHoliday', rowIndex:idx})}); }
+        function setDefaultHolidays() { Swal.fire({title:'ยืนยัน?', text:"โหลดวันหยุดราชการ?", showCancelButton:true}).then(r=>{if(r.isConfirmed) postData({action:'defaultHolidays'})}); }
+
+        // FORMS
+        document.getElementById('taskForm').addEventListener('submit', e=>{ e.preventDefault(); postData({
+            action: document.getElementById('editRowIndex').value?'editTask':'addTask',
+            rowIndex: document.getElementById('editRowIndex').value,
+            status: document.getElementById('inpStatus').value,
+            dueDate: document.getElementById('inpDueDate').value,
+            subject: document.getElementById('inpSubject').value,
+            teacher: document.getElementById('inpTeacher').value,
+            type: document.querySelector('input[name="type"]:checked').value,
+            details: document.getElementById('inpDetails').value
+        }); closeModal('taskModal'); });
+
+        document.getElementById('settingForm').addEventListener('submit', e=>{ e.preventDefault(); postData({ action: document.getElementById('editSettingRowIndex').value?'editSetting':'addSetting', rowIndex: document.getElementById('editSettingRowIndex').value, subject: document.getElementById('inpSetSubject').value, teacher: document.getElementById('inpSetTeacher').value }); closeModal('settingModal'); });
+        document.getElementById('holidayForm').addEventListener('submit', e=>{ e.preventDefault(); postData({ action: document.getElementById('editHolidayRowIndex').value?'editHoliday':'addHoliday', rowIndex: document.getElementById('editHolidayRowIndex').value, date: document.getElementById('inpHolDate').value, name: document.getElementById('inpHolName').value }); closeModal('holidayModal'); });
+    </script>
+</body>
+</html>
